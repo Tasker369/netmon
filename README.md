@@ -69,6 +69,7 @@ npm test           # unit, API integration, and persistence tests
 npm run typecheck  # TypeScript checks for server and web
 npm run build      # type-check web + bundle with Vite
 npm run test:ui    # browser smoke test (skips cleanly if no Chrome/Edge is installed)
+npm run screenshot # capture docs/dashboard.png from an isolated demo instance
 npm run onboard:starter  # add five real starter devices, remove the demo devices
 ```
 
@@ -100,9 +101,9 @@ npm run onboard:starter  # add five real starter devices, remove the demo device
 
 ## Dashboard
 
-> **Screenshot placeholder:** add `docs/dashboard.png` showing the KPI cards, device table, and incident feed, then replace this note with:
->
-> `![NetMon dashboard](docs/dashboard.png)`
+![NetMon dashboard](docs/dashboard.png)
+
+The overview shows KPI cards, the live device table with per-device sparklines, a detail/history panel, and the incident feed. Regenerate the screenshot with `npm run screenshot` — it starts an isolated demo instance, forces a few checks so the data is visible, and captures the full page.
 
 ## Architecture
 
@@ -142,8 +143,9 @@ tests/
   validation.test.ts      device input validation
 devices.starter.json   checked-in starter device list
 scripts/
-  onboard-starter.ts   one-time starter onboarding CLI
-  ui-smoke.mjs         browser smoke test with isolated state
+  onboard-starter.ts    one-time starter onboarding CLI
+  ui-smoke.mjs          browser smoke test with isolated state
+  capture-dashboard.mjs regenerates docs/dashboard.png
 data/state.json        created on first run (gitignored)
 ```
 
@@ -325,7 +327,7 @@ History and incidents are capped by the values above, but every result is also a
 4. Add SNMP interface counters and topology/inventory discovery.
 5. Add distributed poller coordination with leader election.
 
-CI with typecheck, 57 tests, server+web build, and browser smoke is already configured.
+CI runs typecheck, 57 tests, server+web build, browser smoke, and a Docker image build.
 
 ## Contributing
 
