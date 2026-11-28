@@ -6,6 +6,19 @@ A runnable local prototype for device polling and health checks. It includes a T
 >
 > Security: this is a localhost/internal-lab tool with no authentication. Do not expose the API to an untrusted network. All IP addresses in the demo data and examples are RFC 5737 documentation ranges, and any token-like values are environment-variable references rather than real credentials.
 
+## Why NetMon?
+
+NetMon answers a simple question: **is this device or service reachable right now, and how long did it take?** It runs locally, checks targets on a schedule, keeps a short rolling history, and turns repeated failures into incidents you can acknowledge.
+
+Built as a learning/portfolio project to practice:
+
+- polling and bounded concurrency in Node;
+- alert lifecycle rules — strikes, deduplication, acknowledgement, resolution;
+- real `tcp`, `http`, and `https` probes with TLS policy and environment-backed headers;
+- live Server-Sent Events feeding a React dashboard;
+- versioned, atomic JSON persistence with corruption quarantine;
+- testable API design with unit, integration, and browser smoke tests in CI.
+
 ## Quick start
 
 ```bash
@@ -27,6 +40,17 @@ npm start
 ```
 
 The API then serves the built dashboard from `dist-web` on http://localhost:8787.
+
+## Try it in 60 seconds
+
+1. Run `npm install && npm run dev`.
+2. Open http://localhost:5173. Eight simulated devices are seeded, so no real network is needed.
+3. Click **+ Add device**, name it `demo-check`, leave check type as **Simulated**, and submit.
+4. Click the **Run check now** icon on the new row. Uptime becomes 100% and a latency value appears.
+5. Open the **Incidents** tab, then force two checks on `fw-perimeter` (the seeded down device). A `down` incident appears; click **Acknowledge**.
+6. Delete `demo-check` from the device table when you’re done.
+
+State is written to `data/state.json` (gitignored). If you want a clean slate, stop the server and delete that file.
 
 Other commands:
 
@@ -57,6 +81,12 @@ npm run onboard:starter  # add five real starter devices, remove the demo device
 | Dashboard | KPIs, searchable/filterable device table, sparklines, latency history chart, incident feed |
 | Starter onboarding | `npm run onboard:starter` adds five real devices, removes the eight demos, and is safe to re-run |
 | Test coverage | 39 automated tests: alert rules, TCP/HTTP/HTTPS probes, TLS, credential-safe redirects, validation, API integration, SSE, persistence, inventory import, starter onboarding, and the Vite proxy regression guard |
+
+## Dashboard
+
+> **Screenshot placeholder:** add `docs/dashboard.png` showing the KPI cards, device table, and incident feed, then replace this note with:
+>
+> `![NetMon dashboard](docs/dashboard.png)`
 
 ## Architecture
 
@@ -238,3 +268,16 @@ History and incidents are capped by the values above. To retain evidence beyond 
 4. Add notification channels with deduplication windows and escalation.
 5. Add SNMP interface counters and topology/inventory discovery.
 6. Add Docker Compose packaging. CI with typecheck, tests, build, and browser smoke is already configured.
+
+## Contributing
+
+Contributions are welcome, especially around the deferred items listed above.
+
+1. Fork the repo and create a branch: `git checkout -b feature/short-name`.
+2. Install dependencies with `npm ci`.
+3. Make your change, keeping the project safe for localhost/internal-lab use by default.
+4. Run `npm run typecheck && npm test && npm run build`.
+5. If you touched the UI, also run `npm run test:ui`.
+6. Open a pull request describing what changed and how you verified it.
+
+Please don’t add real credentials, internal hostnames, or customer data. Use RFC 5737 addresses in examples and `${ENV_VAR}` references for secrets. For larger changes, open an issue first so we can agree on scope.
