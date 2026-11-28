@@ -1,4 +1,4 @@
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 
 function positiveEnv(name: string, fallback: number): number {
   const value = Number(process.env[name]);
@@ -16,9 +16,9 @@ const authConfigured = Boolean(process.env.NETMON_API_TOKEN || process.env.NETMO
 
 export const config = {
   port: positiveEnv('PORT', 8787),
-  dataFile: process.env.NETMON_DATA_FILE ?? fileURLToPath(new URL('../../data/state.json', import.meta.url)),
-  timeseriesFile: process.env.NETMON_TIMESERIES_FILE ?? fileURLToPath(new URL('../../data/checks.jsonl', import.meta.url)),
-  webRoot: process.env.NETMON_WEB_ROOT ?? fileURLToPath(new URL('../../dist-web', import.meta.url)),
+  dataFile: process.env.NETMON_DATA_FILE ?? resolve(process.cwd(), 'data/state.json'),
+  timeseriesFile: process.env.NETMON_TIMESERIES_FILE ?? resolve(process.cwd(), 'data/checks.jsonl'),
+  webRoot: process.env.NETMON_WEB_ROOT ?? resolve(process.cwd(), 'dist-web'),
   pollIntervalMs: positiveEnv('NETMON_POLL_INTERVAL_MS', 5_000),
   failureThreshold: positiveEnv('NETMON_FAILURE_THRESHOLD', 2),
   latencyStrikes: positiveEnv('NETMON_LATENCY_STRIKES', 3),

@@ -8,7 +8,10 @@ RUN npm run build
 
 FROM node:22-alpine AS runtime
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    NETMON_DATA_FILE=/app/data/state.json \
+    NETMON_TIMESERIES_FILE=/app/data/checks.jsonl \
+    NETMON_WEB_ROOT=/app/dist-web
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist-server ./dist-server
