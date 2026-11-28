@@ -1,8 +1,23 @@
+const TOKEN_KEY = 'netmon.apiToken';
+
+export function getApiToken(): string {
+  if (typeof localStorage === 'undefined') return '';
+  return localStorage.getItem(TOKEN_KEY) ?? '';
+}
+
+export function setApiToken(token: string): void {
+  if (typeof localStorage === 'undefined') return;
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    headers: init?.body ? { 'Content-Type': 'application/json', ...init.headers } : init?.headers,
-  });
+  const headers = new Headers(init?.headers);
+  const token = getApiToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  if (init?.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+
+  const response = await fetch(path, { ...init, headers });
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
     try {
@@ -11,6 +26,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // keep the status-based message
     }
+    if (response.status === 401) message = `${message} — set a valid API token above`;
     throw new Error(message);
   }
   if (response.status === 204) return undefined as T;
@@ -30,9 +46,19 @@ function parseHeaderLines(text: string): Record<string, string> | undefined {
 }
 
 export const api = {
+  authStatus: () => request<{ enabled: boolean }>('/api/auth'),
+  streamUrl: () => {
+    const token = getApiToken();
+    return token ? `/api/stream?token=${encodeURIComponent(token)}` : '/api/stream';
+  },
   summary: () => request<import('./types').Summary>('/api/summary'),
   devices: () => request<import('./types').DeviceView[]>('/api/devices'),
   incidents: () => request<import('./types').Incident[]>('/api/incidents'),
+  checks: (deviceId?: string, limit = 200) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (deviceId) params.set('deviceId', deviceId);
+    return request<import('./types').CheckResult[]>(`/api/checks?${params.toString()}`);
+  },
   addDevice: (draft: import('./types').DeviceDraft) => {
     const httpCheck = draft.checkType === 'http' || draft.checkType === 'https';
     return request<import('./types').DeviceView>('/api/devices', {

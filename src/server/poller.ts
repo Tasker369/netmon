@@ -4,6 +4,7 @@ import { connect as netConnect } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { config } from './config.js';
 import type { Store } from './store.js';
+import { pinnedLookup, resolveAllowedTarget } from './target-policy.js';
 import type { Device } from './types.js';
 import { hashString, mapLimit, mulberry32, nowIso } from './util.js';
 
@@ -36,28 +37,37 @@ function simulatedProbe(device: Device, tick: number): ProbeResult {
   return { ok: true, latencyMs: Math.round(12 + random() * 55) };
 }
 
-function tcpProbe(device: Device): Promise<ProbeResult> {
+async function tcpProbe(device: Device): Promise<ProbeResult> {
   const started = performance.now();
   const port = device.port ?? 443;
 
-  return new Promise((resolve) => {
-    const socket = netConnect({ host: device.host, port });
-    let settled = false;
+  try {
+    const addresses = await resolveAllowedTarget(device.host);
+    return await new Promise<ProbeResult>((resolve) => {
+      const socket = netConnect({ host: device.host, port, lookup: pinnedLookup(addresses) });
+      let settled = false;
 
-    const finish = (result: ProbeResult): void => {
-      if (settled) return;
-      settled = true;
-      socket.destroy();
-      resolve(result);
+      const finish = (result: ProbeResult): void => {
+        if (settled) return;
+        settled = true;
+        socket.destroy();
+        resolve(result);
+      };
+
+      socket.setTimeout(device.timeoutMs);
+      socket.once('connect', () => finish({ ok: true, latencyMs: Math.round(performance.now() - started) }));
+      socket.once('timeout', () => finish({ ok: false, latencyMs: null, error: `TCP connect to ${device.host}:${port} timed out` }));
+      socket.once('error', (error: NodeJS.ErrnoException) =>
+        finish({ ok: false, latencyMs: null, error: error.message || 'TCP connect failed' }),
+      );
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      latencyMs: null,
+      error: error instanceof Error ? error.message : `TCP probe to ${device.host} failed`,
     };
-
-    socket.setTimeout(device.timeoutMs);
-    socket.once('connect', () => finish({ ok: true, latencyMs: Math.round(performance.now() - started) }));
-    socket.once('timeout', () => finish({ ok: false, latencyMs: null, error: `TCP connect to ${device.host}:${port} timed out` }));
-    socket.once('error', (error: NodeJS.ErrnoException) =>
-      finish({ ok: false, latencyMs: null, error: error.message || 'TCP connect failed' }),
-    );
-  });
+  }
 }
 
 /** Header values may reference environment variables, e.g. "${HEALTHCHECK_TOKEN}". */
@@ -81,8 +91,15 @@ interface HttpReply {
   body: string;
 }
 
-function requestOnce(url: URL, device: Device, headers: Record<string, string>): Promise<HttpReply> {
-  const options = { method: 'GET', headers, timeout: device.timeoutMs };
+async function requestOnce(url: URL, device: Device, headers: Record<string, string>): Promise<HttpReply> {
+  // Validate each hop before opening a socket, including redirect targets.
+  const addresses = await resolveAllowedTarget(url.hostname);
+  const options = {
+    method: 'GET',
+    headers,
+    timeout: device.timeoutMs,
+    lookup: pinnedLookup(addresses),
+  };
 
   return new Promise((resolve, reject) => {
     const onResponse = (res: IncomingMessage): void => {

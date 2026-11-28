@@ -28,8 +28,8 @@ function failedCheck(deviceId: string): CheckResult {
 }
 
 test('new state is seeded with a version and written atomically', () => {
-  withTempDir((_dir, file) => {
-    const store = new Store(file);
+  withTempDir((dir, file) => {
+    const store = new Store(file, join(dir, 'checks.jsonl'));
     const snapshot = store.exportState();
     assert.equal(snapshot.version, 1);
     assert.equal(snapshot.devices.length, 8);
@@ -40,7 +40,7 @@ test('debounced write produces valid JSON and leaves no temp file', async () => 
   const dir = mkdtempSync(join(tmpdir(), 'netmon-persist-'));
   const file = join(dir, 'state.json');
   try {
-    const store = new Store(file);
+    const store = new Store(file, join(dir, 'checks.jsonl'));
     store.addDevice({ name: 'persist-test', host: '192.0.2.9' });
     await new Promise((resolve) => setTimeout(resolve, 450));
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as { version: number; devices: unknown[] };
@@ -55,7 +55,7 @@ test('debounced write produces valid JSON and leaves no temp file', async () => 
 test('corrupt state is quarantined instead of being silently discarded', () => {
   withTempDir((dir, file) => {
     writeFileSync(file, '{ this is not json', 'utf8');
-    const store = new Store(file);
+    const store = new Store(file, join(dir, 'checks.jsonl'));
     const quarantined = readdirSync(dir).filter((name) => name.startsWith('state.corrupt-'));
     assert.equal(quarantined.length, 1);
     assert.match(readFileSync(join(dir, quarantined[0]!), 'utf8'), /not json/);
@@ -65,10 +65,10 @@ test('corrupt state is quarantined instead of being silently discarded', () => {
 });
 
 test('legacy state without a version is migrated while keeping devices', () => {
-  withTempDir((_dir, file) => {
+  withTempDir((dir, file) => {
     const legacy = { devices: [seedDevices()[0]], incidents: [], history: {}, streaks: {}, lastPollAt: null };
     writeFileSync(file, JSON.stringify(legacy), 'utf8');
-    const store = new Store(file);
+    const store = new Store(file, join(dir, 'checks.jsonl'));
     assert.equal(store.exportState().version, 1);
     assert.equal(store.devices.length, 1);
     assert.equal(store.devices[0]!.name, 'core-sw-01');
@@ -76,8 +76,8 @@ test('legacy state without a version is migrated while keeping devices', () => {
 });
 
 test('deleting a device purges its incidents', () => {
-  withTempDir((_dir, file) => {
-    const store = new Store(file);
+  withTempDir((dir, file) => {
+    const store = new Store(file, join(dir, 'checks.jsonl'));
     const device = store.devices[0]!;
     store.recordCheck(device, failedCheck(device.id));
     store.recordCheck(device, failedCheck(device.id));
@@ -89,8 +89,8 @@ test('deleting a device purges its incidents', () => {
 });
 
 test('export returns a detached snapshot', () => {
-  withTempDir((_dir, file) => {
-    const store = new Store(file);
+  withTempDir((dir, file) => {
+    const store = new Store(file, join(dir, 'checks.jsonl'));
     const snapshot = store.exportState();
     snapshot.devices.length = 0;
     assert.equal(store.devices.length, 8);
@@ -101,8 +101,8 @@ test('seed demo devices can be disabled for a real deployment', () => {
   const previousSeedDemo = config.seedDemo;
   try {
     config.seedDemo = false;
-    withTempDir((_dir, file) => {
-      const store = new Store(file);
+    withTempDir((dir, file) => {
+      const store = new Store(file, join(dir, 'checks.jsonl'));
       assert.equal(store.devices.length, 0);
       assert.equal(store.exportState().version, 1);
     });
@@ -129,7 +129,7 @@ test('inventory file creates missing devices but never overwrites existing edits
       ]), 'utf8');
       config.devicesFile = inventoryFile;
 
-      const store = new Store(stateFile);
+      const store = new Store(stateFile, join(dir, 'checks.jsonl'));
       assert.equal(store.devices.length, 1);
       const imported = store.devices[0]!;
       assert.equal(imported.name, 'real-api');
@@ -150,7 +150,7 @@ test('inventory file creates missing devices but never overwrites existing edits
         { name: 'edge-switch', host: '192.0.2.2', checkType: 'tcp', port: 22 },
       ]), 'utf8');
 
-      const reloaded = new Store(stateFile);
+      const reloaded = new Store(stateFile, join(dir, 'checks.jsonl'));
       assert.equal(reloaded.devices.length, 2);
       const api = reloaded.devices.find((device) => device.name === 'real-api')!;
       assert.equal(api.enabled, false);

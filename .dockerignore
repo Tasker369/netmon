@@ -1,0 +1,12 @@
+node_modules
+dist-web
+dist-server
+data
+.git
+.env
+.env.*
+devices*.json
+*.log
+*.md
+tests
+scripts/ui-smoke.mjs

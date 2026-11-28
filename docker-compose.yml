@@ -1,0 +1,20 @@
+services:
+  netmon:
+    build: .
+    ports:
+      - "8787:8787"
+    environment:
+      PORT: "8787"
+      NETMON_SEED_DEMO: "true"
+      # Uncomment and set secrets via your shell or a gitignored .env file.
+      # NETMON_API_TOKEN: ${NETMON_API_TOKEN:-}
+      # NETMON_API_TOKENS: ${NETMON_API_TOKENS:-}
+      # NETMON_WEBHOOK_URL: ${NETMON_WEBHOOK_URL:-}
+      # NETMON_WEBHOOK_TOKEN: ${NETMON_WEBHOOK_TOKEN:-}
+      # NETMON_ALLOW_PRIVATE_TARGETS: "true"
+    volumes:
+      - netmon-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  netmon-data:

@@ -1,6 +1,9 @@
 node_modules/
 dist-web/
+dist-server/
 data/state.json
+data/*.jsonl
+data/*.jsonl.*
 *.log
 .DS_Store
 .env

@@ -1,9 +1,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
+import { authenticate, authEnabled, roleAllows } from './auth.js';
 import { Poller } from './poller.js';
 import { buildDeviceView, buildSummary } from './service.js';
 import type { Store } from './store.js';
+import { readChecks } from './timeseries.js';
 import { parseDeviceInput } from './validation.js';
 
 export interface AppOptions {
@@ -30,11 +32,34 @@ const mimeTypes: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
+const securityHeaders: Record<string, string> = {
+  'Content-Security-Policy': [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+  ].join('; '),
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
+
+function applySecurityHeaders(res: ServerResponse): void {
+  for (const [name, value] of Object.entries(securityHeaders)) res.setHeader(name, value);
+}
+
 function json(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(payload),
+    'Cache-Control': 'no-store',
   });
   res.end(payload);
 }
@@ -68,11 +93,33 @@ export function createApp({ store, webRoot, tickMs, port }: AppOptions): NetMonA
 
   const poller = new Poller(store, broadcastSnapshot, tickMs);
 
-  async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
+  async function handleApi(
+    req: IncomingMessage,
+    res: ServerResponse,
+    pathname: string,
+    queryToken: string | null,
+  ): Promise<void> {
     const method = req.method ?? 'GET';
+
+    // Public discovery and container liveness endpoints must stay unauthenticated.
+    if (pathname === '/api/auth' && method === 'GET') {
+      json(res, 200, { enabled: authEnabled() });
+      return;
+    }
 
     if (pathname === '/api/health' && method === 'GET') {
       json(res, 200, { ok: true, uptimeSec: Math.round(process.uptime()), clients: sseClients.size });
+      return;
+    }
+
+    const auth = authenticate(req, queryToken);
+    if (!auth) {
+      res.setHeader('WWW-Authenticate', 'Bearer');
+      json(res, 401, { error: 'Unauthorized — provide a Bearer API token' });
+      return;
+    }
+    if (!roleAllows(auth.role, method, pathname)) {
+      json(res, 403, { error: 'Forbidden — this role cannot perform that action' });
       return;
     }
 
@@ -83,6 +130,13 @@ export function createApp({ store, webRoot, tickMs, port }: AppOptions): NetMonA
 
     if (pathname === '/api/export' && method === 'GET') {
       json(res, 200, store.exportState());
+      return;
+    }
+
+    if (pathname === '/api/checks' && method === 'GET') {
+      const deviceId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('deviceId') ?? undefined;
+      const limit = Number(new URL(req.url ?? '/', 'http://localhost').searchParams.get('limit') ?? 200);
+      json(res, 200, readChecks({ deviceId, limit }, store.timeseriesFile));
       return;
     }
 
@@ -186,10 +240,11 @@ export function createApp({ store, webRoot, tickMs, port }: AppOptions): NetMonA
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+    applySecurityHeaders(res);
     void (async () => {
       try {
         if (url.pathname.startsWith('/api/')) {
-          await handleApi(req, res, url.pathname);
+          await handleApi(req, res, url.pathname, url.searchParams.get('token'));
         } else {
           serveStatic(res, url.pathname === '/' ? '/index.html' : url.pathname);
         }

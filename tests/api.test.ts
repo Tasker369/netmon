@@ -43,7 +43,7 @@ function failedCheck(deviceId: string): CheckResult {
 
 before(async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'netmon-api-'));
-  store = new Store(join(tempDir, 'state.json'));
+  store = new Store(join(tempDir, 'state.json'), join(tempDir, 'checks.jsonl'));
   app = createApp({
     store,
     webRoot: join(tempDir, 'no-web-assets'),
@@ -65,6 +65,14 @@ test('summary is seeded and exposes the failing status', async () => {
   assert.equal(status, 200);
   assert.equal(body.total, 8);
   assert.equal(typeof body.failing, 'number');
+});
+
+test('API responses include hardening headers and no-store caching', async () => {
+  const response = await fetch(`${base}/api/health`);
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'self'/);
+  assert.equal(response.headers.get('x-frame-options'), 'DENY');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
 });
 
 test('invalid device payloads are rejected', async () => {
@@ -148,6 +156,15 @@ test('forced check skips disabled devices and works once enabled', async () => {
   assert.equal(enabledCheck.status, 200);
   assert.equal(enabledCheck.body.history.length, 1);
   assert.equal(enabledCheck.body.lastCheck?.ok, true);
+});
+
+test('check log exposes recent results and supports device filtering', async () => {
+  const devices = await api<DeviceView[]>('/api/devices');
+  const device = devices.body.find((candidate) => candidate.name === 'api-test-device')!;
+  const { status, body } = await api<CheckResult[]>(`/api/checks?deviceId=${device.id}&limit=5`);
+  assert.equal(status, 200);
+  assert.ok(body.length >= 1);
+  assert.ok(body.every((entry) => entry.deviceId === device.id));
 });
 
 test('incidents can be acknowledged and are purged with their device', async () => {

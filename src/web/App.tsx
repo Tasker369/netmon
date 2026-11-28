@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from './api';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { api, getApiToken, setApiToken } from './api';
 import { AddDeviceDialog } from './components/AddDeviceDialog';
 import { DeviceTable } from './components/DeviceTable';
 import { HistoryChart } from './components/HistoryChart';
@@ -29,6 +29,9 @@ export default function App() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [authEnabled, setAuthEnabled] = useState(false);
+  const [token, setToken] = useState(() => getApiToken());
+  const [tokenDraft, setTokenDraft] = useState('');
 
   const refresh = useCallback(async () => {
     try {
@@ -49,15 +52,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    void api.authStatus()
+      .then((status) => setAuthEnabled(status.enabled))
+      .catch(() => setAuthEnabled(false));
     void refresh();
-    const source = new EventSource('/api/stream');
+  }, [refresh]);
+
+  useEffect(() => {
+    if (authEnabled && !token) return;
+    const source = new EventSource(api.streamUrl());
     source.addEventListener('snapshot', () => void refresh());
     const fallback = setInterval(() => void refresh(), 20_000);
     return () => {
       source.close();
       clearInterval(fallback);
     };
-  }, [refresh]);
+  }, [authEnabled, refresh, token]);
 
   useEffect(() => {
     if (!selectedId && devices.length > 0) setSelectedId(devices[0]!.id);
@@ -101,6 +111,23 @@ export default function App() {
     }
   };
 
+  const saveToken = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    const value = tokenDraft.trim();
+    if (!value) return;
+    setApiToken(value);
+    setToken(value);
+    setTokenDraft('');
+    setError(null);
+    void refresh();
+  };
+
+  const clearToken = (): void => {
+    setApiToken('');
+    setToken('');
+    void refresh();
+  };
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -128,7 +155,7 @@ export default function App() {
         </nav>
         <div className="sidebar-footer">
           <div className="live-indicator"><span className="pulse" /> Polling active</div>
-          <div className="version">Prototype v0.1</div>
+          <div className="version">Prototype v0.2</div>
         </div>
       </aside>
 
@@ -142,6 +169,19 @@ export default function App() {
           </div>
           <div className="topbar-actions">
             <span className="env-tag">LAB ENVIRONMENT</span>
+            {authEnabled && (
+              <form className="token-controls" onSubmit={saveToken}>
+                <input
+                  type="password"
+                  aria-label="API token"
+                  placeholder={token ? 'Token set' : 'API token required'}
+                  value={tokenDraft}
+                  onChange={(event) => setTokenDraft(event.target.value)}
+                />
+                <button className="button ghost" type="submit" disabled={!tokenDraft.trim()}>Set</button>
+                {token && <button className="text-button" type="button" onClick={clearToken}>Clear</button>}
+              </form>
+            )}
             <button className="button primary" onClick={() => setShowAdd(true)}>+ Add device</button>
           </div>
         </header>

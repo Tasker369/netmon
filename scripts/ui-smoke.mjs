@@ -82,7 +82,16 @@ try {
   devProcess = spawn(command, args, {
     cwd: root,
     shell: false,
-    env: { ...process.env, NETMON_DATA_FILE: join(tempDir, 'state.json'), PORT: '8787' },
+    env: {
+      ...process.env,
+      NETMON_DATA_FILE: join(tempDir, 'state.json'),
+      NETMON_TIMESERIES_FILE: join(tempDir, 'checks.jsonl'),
+      NETMON_DEVICES_FILE: '',
+      NETMON_API_TOKEN: '',
+      NETMON_API_TOKENS: '',
+      NETMON_WEBHOOK_URL: '',
+      PORT: '8787',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const outputRef = { value: '' };

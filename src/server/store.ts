@@ -11,7 +11,9 @@ import {
 import { dirname } from 'node:path';
 import { config, STATE_VERSION } from './config.js';
 import { emptyStreak, evaluateAlerts } from './alerts.js';
+import { notifyIncident, type IncidentEvent } from './notifier.js';
 import { seedDevices } from './seed.js';
+import { appendCheck, purgeChecks } from './timeseries.js';
 import type { CheckResult, Device, DeviceInput, Incident, PersistedState, Streak } from './types.js';
 import { newId, nowIso } from './util.js';
 import { parseDeviceInput } from './validation.js';
@@ -57,8 +59,31 @@ export class Store {
   private state: PersistedState;
   private writeTimer: NodeJS.Timeout | undefined;
 
-  constructor(private readonly file: string) {
+  constructor(
+    private readonly file: string,
+    readonly timeseriesFile = config.timeseriesFile,
+  ) {
     this.state = this.load();
+  }
+
+  private notifyChanges(before: Incident[], after: Incident[]): void {
+    const previous = new Map(before.map((incident) => [incident.id, incident]));
+    const current = new Set(after.map((incident) => incident.id));
+    const events: Array<{ event: IncidentEvent; incident: Incident }> = [];
+
+    for (const incident of after) {
+      const prior = previous.get(incident.id);
+      if (!prior) events.push({ event: 'opened', incident });
+      else if (!prior.resolvedAt && incident.resolvedAt) events.push({ event: 'resolved', incident });
+    }
+    for (const [id, incident] of previous) {
+      if (!current.has(id) && !incident.resolvedAt) events.push({ event: 'resolved', incident });
+    }
+
+    for (const { event, incident } of events) {
+      const device = this.getDevice(incident.deviceId);
+      if (device) notifyIncident(event, incident, device);
+    }
   }
 
   private normalise(parsed: Record<string, unknown>): PersistedState {
@@ -207,10 +232,13 @@ export class Store {
   recordCheck(device: Device, result: CheckResult): boolean {
     const history = [...this.historyFor(device.id), result].slice(-config.maxHistory);
     this.state.history[device.id] = history;
+    appendCheck(result, this.timeseriesFile);
 
-    const evaluation = evaluateAlerts(device, result, this.streakFor(device.id), this.state.incidents);
+    const beforeIncidents = this.state.incidents;
+    const evaluation = evaluateAlerts(device, result, this.streakFor(device.id), beforeIncidents);
     this.state.streaks[device.id] = { ...evaluation.streak, simTick: evaluation.streak.simTick + 1 };
     this.state.incidents = evaluation.incidents;
+    this.notifyChanges(beforeIncidents, evaluation.incidents);
     this.schedulePersist();
     return evaluation.changed;
   }
@@ -238,6 +266,7 @@ export class Store {
     delete this.state.history[id];
     delete this.state.streaks[id];
     this.state.incidents = this.state.incidents.filter((incident) => incident.deviceId !== id);
+    purgeChecks(id, this.timeseriesFile);
     const removed = this.state.devices.length !== before;
     if (removed) this.schedulePersist();
     return removed;
@@ -250,7 +279,11 @@ export class Store {
       acknowledged = { ...incident, acknowledgedAt: nowIso() };
       return acknowledged;
     });
-    if (acknowledged) this.schedulePersist();
+    if (acknowledged) {
+      const device = this.getDevice(acknowledged.deviceId);
+      if (device) notifyIncident('acknowledged', acknowledged, device);
+      this.schedulePersist();
+    }
     return acknowledged;
   }
 
