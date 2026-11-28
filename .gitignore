@@ -1,0 +1,9 @@
+node_modules/
+dist-web/
+data/state.json
+*.log
+.DS_Store
+.env
+.env.*
+devices*.json
+!devices.starter.json

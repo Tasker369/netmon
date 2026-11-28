@@ -1,0 +1,112 @@
+import type { Device } from './types.js';
+import { nowIso } from './util.js';
+
+type SeedDevice = Omit<Device, 'id' | 'createdAt'>;
+
+const seeds: SeedDevice[] = [
+  {
+    name: 'core-sw-01',
+    host: '192.0.2.10',
+    site: 'HQ / DC-A',
+    kind: 'switch',
+    checkType: 'simulated',
+    simProfile: 'healthy',
+    intervalMs: 5_000,
+    timeoutMs: 2_000,
+    latencyWarnMs: 180,
+    enabled: true,
+  },
+  {
+    name: 'edge-rtr-01',
+    host: '192.0.2.11',
+    site: 'HQ / Edge',
+    kind: 'router',
+    checkType: 'simulated',
+    simProfile: 'healthy',
+    intervalMs: 5_000,
+    timeoutMs: 2_000,
+    latencyWarnMs: 200,
+    enabled: true,
+  },
+  {
+    name: 'fw-perimeter',
+    host: '192.0.2.254',
+    site: 'HQ / Edge',
+    kind: 'firewall',
+    checkType: 'simulated',
+    simProfile: 'down',
+    intervalMs: 10_000,
+    timeoutMs: 2_000,
+    latencyWarnMs: 250,
+    enabled: true,
+  },
+  {
+    name: 'branch-sw-04',
+    host: '198.51.100.4',
+    site: 'Branch / Nairobi',
+    kind: 'switch',
+    checkType: 'simulated',
+    simProfile: 'flaky',
+    intervalMs: 5_000,
+    timeoutMs: 2_000,
+    latencyWarnMs: 160,
+    enabled: true,
+  },
+  {
+    name: 'api-gateway',
+    host: '192.0.2.20',
+    site: 'HQ / App',
+    kind: 'service',
+    checkType: 'simulated',
+    simProfile: 'healthy',
+    intervalMs: 10_000,
+    timeoutMs: 3_000,
+    latencyWarnMs: 300,
+    enabled: true,
+  },
+  {
+    name: 'db-primary',
+    host: '192.0.2.31',
+    site: 'HQ / App',
+    kind: 'server',
+    checkType: 'simulated',
+    simProfile: 'healthy',
+    intervalMs: 10_000,
+    timeoutMs: 2_000,
+    latencyWarnMs: 220,
+    enabled: true,
+  },
+  {
+    name: 'wifi-controller',
+    host: '192.0.2.85',
+    site: 'HQ / Wireless',
+    kind: 'server',
+    checkType: 'simulated',
+    simProfile: 'flaky',
+    intervalMs: 15_000,
+    timeoutMs: 2_000,
+    latencyWarnMs: 250,
+    enabled: true,
+  },
+  {
+    name: 'backup-rtr-02',
+    host: '198.51.100.9',
+    site: 'Branch / Mombasa',
+    kind: 'router',
+    checkType: 'simulated',
+    simProfile: 'healthy',
+    intervalMs: 15_000,
+    timeoutMs: 2_000,
+    latencyWarnMs: 200,
+    enabled: false,
+  },
+];
+
+export function seedDevices(): Device[] {
+  const createdAt = nowIso();
+  return seeds.map((device, index) => ({
+    ...device,
+    id: `demo-${index + 1}`,
+    createdAt,
+  }));
+}

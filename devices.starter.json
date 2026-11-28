@@ -1,0 +1,65 @@
+[
+  {
+    "name": "home-router",
+    "host": "192.0.2.1",
+    "site": "Local network",
+    "kind": "router",
+    "checkType": "tcp",
+    "port": 80,
+    "intervalMs": 30000,
+    "timeoutMs": 3000,
+    "latencyWarnMs": 200
+  },
+  {
+    "name": "cloudflare-trace",
+    "host": "www.cloudflare.com",
+    "site": "Internet baseline",
+    "kind": "service",
+    "checkType": "https",
+    "port": 443,
+    "path": "/cdn-cgi/trace",
+    "expectedStatus": 200,
+    "intervalMs": 60000,
+    "timeoutMs": 5000,
+    "latencyWarnMs": 800
+  },
+  {
+    "name": "google-204",
+    "host": "www.google.com",
+    "site": "Internet baseline",
+    "kind": "service",
+    "checkType": "https",
+    "port": 443,
+    "path": "/generate_204",
+    "expectedStatus": 204,
+    "intervalMs": 60000,
+    "timeoutMs": 5000,
+    "latencyWarnMs": 800
+  },
+  {
+    "name": "vscode",
+    "host": "code.visualstudio.com",
+    "site": "Public services",
+    "kind": "service",
+    "checkType": "https",
+    "port": 443,
+    "path": "/",
+    "expectedStatus": 200,
+    "intervalMs": 60000,
+    "timeoutMs": 5000,
+    "latencyWarnMs": 800
+  },
+  {
+    "name": "github-status",
+    "host": "www.githubstatus.com",
+    "site": "Public services",
+    "kind": "service",
+    "checkType": "https",
+    "port": 443,
+    "path": "/api/v2/status.json",
+    "expectedStatus": 200,
+    "intervalMs": 120000,
+    "timeoutMs": 5000,
+    "latencyWarnMs": 800
+  }
+]
